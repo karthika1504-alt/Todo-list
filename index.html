@@ -1,0 +1,113 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TaskFlow | Task Management</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="logo">✓</div><h2>TaskFlow</h2></div>
+  <p class="menu-label">WORKSPACE</p>
+  <nav class="nav">
+    <button class="active" data-filter="all">▦ &nbsp; Dashboard</button>
+    <button data-filter="all">☷ &nbsp; All Tasks</button>
+    <button data-filter="pending">◷ &nbsp; Pending Tasks</button>
+    <button data-filter="completed">✓ &nbsp; Completed Tasks</button>
+  </nav>
+  <div class="sidebar-bottom">
+    <div class="profile"><div class="avatar">T</div><div><b>Task Manager</b><small>Personal Workspace</small></div></div>
+  </div>
+</aside>
+
+<main>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">YOUR PRODUCTIVITY SPACE</p>
+      <h1>My Tasks</h1>
+      <p class="subtitle">Organize your day, one task at a time.</p>
+    </div>
+    <div class="date" id="date"></div>
+  </header>
+
+  <section class="stats">
+    <div class="stat">
+      <div class="stat-icon purple">▤</div>
+      <p>Total Tasks</p>
+      <h2 id="total">0</h2>
+      <small>All your tasks</small>
+    </div>
+    <div class="stat">
+      <div class="stat-icon orange">◷</div>
+      <p>Pending Tasks</p>
+      <h2 id="pending">0</h2>
+      <small>Waiting to be done</small>
+    </div>
+    <div class="stat">
+      <div class="stat-icon green">✓</div>
+      <p>Completed Tasks</p>
+      <h2 id="completed">0</h2>
+      <small>Successfully finished</small>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-heading">
+      <div>
+        <h2 id="listTitle">My Task List</h2>
+        <p>Manage and track your activities</p>
+      </div>
+      <button class="primary" id="addBtn">＋ Add New Task</button>
+    </div>
+
+    <div class="toolbar">
+      <div class="search">
+        ⌕ <input id="search" placeholder="Search your tasks...">
+      </div>
+      <div class="filters">
+        <button class="filter active" data-filter="all">All</button>
+        <button class="filter" data-filter="pending">Pending</button>
+        <button class="filter" data-filter="completed">Completed</button>
+      </div>
+    </div>
+
+    <div class="task-list" id="taskList"></div>
+  </section>
+
+  <footer>© 2026 TaskFlow. Stay organized and productive.</footer>
+</main>
+</div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="modalTitle">Create New Task</h2>
+        <p>Add details about your task.</p>
+      </div>
+      <button class="close" id="closeBtn">×</button>
+    </div>
+
+    <form id="taskForm">
+      <label for="title">Task Title *</label>
+      <input id="title" maxlength="255" required placeholder="Enter task title">
+
+      <label for="description">Description</label>
+      <textarea id="description" rows="4" placeholder="Write a short description..."></textarea>
+
+      <div class="modal-actions">
+        <button type="button" class="cancel" id="cancelBtn">Cancel</button>
+        <button class="primary" type="submit" id="saveBtn">Save Task</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
+
