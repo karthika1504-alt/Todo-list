@@ -1,5 +1,5 @@
 
-const API_URL = "http://127.0.0.1:5000/api/tasks";
+const API_URL = "https://todo-list-0tpy.onrender.com/api/tasks";
 
 let tasks = [];
 let currentFilter = "all";
