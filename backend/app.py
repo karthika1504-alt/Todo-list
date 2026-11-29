@@ -1,4 +1,3 @@
-
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import mysql.connector
@@ -22,6 +21,18 @@ def get_db_connection():
             database=os.getenv("DB_NAME"),
             port=int(os.getenv("DB_PORT", "3306"))
         )
+
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS tasks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                title VARCHAR(255) NOT NULL,
+                description TEXT,
+                status ENUM('Pending', 'Completed') DEFAULT 'Pending'
+            )
+        """)
+        conn.commit()
+        cursor.close()
 
         return conn
 
