@@ -7,77 +7,45 @@ let editingId = null;
 
 const $ = id => document.getElementById(id);
 
-
-// Date
+// Display current date
 $("date").textContent = new Date().toLocaleDateString("en-IN", {
     day: "numeric",
     month: "long",
     year: "numeric"
 });
 
-
-// API Response Handler
-async function apiRequest(url, options = {}) {
-    const response = await fetch(url, options);
-
-    let result;
-
-    try {
-        result = await response.json();
-    } catch {
-        result = {};
-    }
-
-    if (!response.ok) {
-        throw new Error(result.error || "Something went wrong");
-    }
-
-    return result;
-}
-
-
-// Normalize Task Data
-function normalizeTask(task) {
-    return {
-        ...task,
-        id: Number(task.id),
-        title: task.title || "",
-        description: task.description || "",
-        status: (task.status || "Pending").toLowerCase() === "completed"
-            ? "Completed"
-            : "Pending",
-        createdAt: task.created_at || ""
-    };
-}
-
-
-// LOAD TASKS FROM MYSQL
+// Load tasks from MySQL through Flask
 async function loadTasks() {
     try {
-        const data = await apiRequest(API_URL);
+        const response = await fetch(API_URL);
 
-        tasks = data.map(normalizeTask);
+        if (!response.ok) {
+            throw new Error("Failed to load tasks");
+        }
+
+        const data = await response.json();
+
+        tasks = data.map(task => ({
+            ...task,
+            status: task.status.charAt(0).toUpperCase() +
+                    task.status.slice(1).toLowerCase(),
+            createdAt: task.created_at
+        }));
 
         render();
 
     } catch (error) {
         console.error(error);
-        alert("Backend connection failed: " + error.message);
+        alert("Backend connection failed");
     }
 }
 
-
-// OPEN MODAL
+// Open modal
 function openModal(task = null) {
     editingId = task ? task.id : null;
 
-    $("modalTitle").textContent = task
-        ? "Edit Task"
-        : "Create New Task";
-
-    $("saveBtn").textContent = task
-        ? "Update Task"
-        : "Save Task";
+    $("modalTitle").textContent = task ? "Edit Task" : "Create New Task";
+    $("saveBtn").textContent = task ? "Update Task" : "Save Task";
 
     $("title").value = task ? task.title : "";
     $("description").value = task ? task.description : "";
@@ -86,25 +54,22 @@ function openModal(task = null) {
     $("title").focus();
 }
 
-
-// CLOSE MODAL
+// Close modal
 function closeModal() {
     $("modalBg").classList.remove("show");
     $("taskForm").reset();
     editingId = null;
 }
 
-
-// MODAL BUTTONS
+// Modal buttons
 $("addBtn").addEventListener("click", () => openModal());
-
 $("closeBtn").addEventListener("click", closeModal);
-
 $("cancelBtn").addEventListener("click", closeModal);
 
 
-// ADD TASK + EDIT TASK
+// 1. ADD TASK + 2. EDIT TASK
 $("taskForm").addEventListener("submit", async e => {
+
     e.preventDefault();
 
     const title = $("title").value.trim();
@@ -116,41 +81,52 @@ $("taskForm").addEventListener("submit", async e => {
     }
 
     const existingTask = editingId !== null
-        ? tasks.find(task => task.id === editingId)
+        ? tasks.find(t => t.id === editingId)
         : null;
 
     const taskData = {
         title: title,
-        description: description
+        description: description,
+        status: existingTask ? existingTask.status : "Pending"
     };
 
-    if (editingId !== null) {
-        taskData.status = existingTask
-            ? existingTask.status
-            : "Pending";
-    }
-
     try {
-        const isEditing = editingId !== null;
+        let response;
 
-        const url = isEditing
-            ? `${API_URL}/${editingId}`
-            : API_URL;
+        if (editingId !== null) {
 
-        const method = isEditing ? "PUT" : "POST";
+            // EDIT TASK - PUT
+            response = await fetch(`${API_URL}/${editingId}`, {
+                method: "PUT",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(taskData)
+            });
 
-        const result = await apiRequest(url, {
-            method: method,
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify(taskData)
-        });
+        } else {
+
+            // ADD TASK - POST
+            response = await fetch(API_URL, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(taskData)
+            });
+        }
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Task operation failed");
+        }
 
         alert(result.message);
 
         closeModal();
 
+        // Reload data from MySQL
         await loadTasks();
 
     } catch (error) {
@@ -160,8 +136,9 @@ $("taskForm").addEventListener("submit", async e => {
 });
 
 
-// COMPLETE / UNDO TASK
+// 3. COMPLETE / UNDO TASK
 async function changeStatus(id) {
+
     const task = tasks.find(t => t.id === id);
 
     if (!task) return;
@@ -171,15 +148,24 @@ async function changeStatus(id) {
         : "Pending";
 
     try {
-        const result = await apiRequest(`${API_URL}/${id}`, {
+
+        const response = await fetch(`${API_URL}/${id}`, {
             method: "PUT",
             headers: {
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
+                title: task.title,
+                description: task.description || "",
                 status: newStatus
             })
         });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Status update failed");
+        }
 
         await loadTasks();
 
@@ -192,6 +178,7 @@ async function changeStatus(id) {
 
 // EDIT TASK
 function editTask(id) {
+
     const task = tasks.find(t => t.id === id);
 
     if (task) {
@@ -200,16 +187,24 @@ function editTask(id) {
 }
 
 
-// DELETE TASK
+// 4. DELETE TASK
 async function deleteTask(id) {
+
     if (!confirm("Are you sure you want to delete this task?")) {
         return;
     }
 
     try {
-        const result = await apiRequest(`${API_URL}/${id}`, {
+
+        const response = await fetch(`${API_URL}/${id}`, {
             method: "DELETE"
         });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Delete failed");
+        }
 
         alert(result.message);
 
@@ -222,9 +217,10 @@ async function deleteTask(id) {
 }
 
 
-// SEARCH + FILTER + DISPLAY
+// 5. SEARCH + FILTER + DISPLAY
 function render() {
-    const search = $("search").value.trim().toLowerCase();
+
+    const search = $("search").value.toLowerCase();
 
     const filtered = tasks.filter(task => {
 
@@ -234,13 +230,12 @@ function render() {
 
         const matchesSearch =
             task.title.toLowerCase().includes(search) ||
-            task.description.toLowerCase().includes(search);
+            (task.description || "").toLowerCase().includes(search);
 
         return matchesFilter && matchesSearch;
     });
 
-
-    // Dashboard Counts
+    // Dashboard counts
     $("total").textContent = tasks.length;
 
     $("pending").textContent =
@@ -249,29 +244,21 @@ function render() {
     $("completed").textContent =
         tasks.filter(t => t.status === "Completed").length;
 
-
-    // List Title
     $("listTitle").textContent =
         currentFilter === "all"
             ? "My Task List"
-            : currentFilter.charAt(0).toUpperCase() +
-              currentFilter.slice(1) + " Tasks";
+            : currentFilter + " Tasks";
 
-
-    // Clear Task List
     $("taskList").innerHTML = "";
 
-
-    // Empty Message
     if (filtered.length === 0) {
+
         $("taskList").innerHTML =
             '<div class="empty">▤<strong>No tasks found</strong><p>Add a task or change your search and filters.</p></div>';
 
         return;
     }
 
-
-    // Display Tasks
     filtered.forEach(task => {
 
         const card = document.createElement("article");
@@ -279,16 +266,13 @@ function render() {
         card.className =
             "task " + (task.status === "Completed" ? "completed" : "");
 
-
-        // Task Information
         const info = document.createElement("div");
 
         const heading = document.createElement("h3");
         heading.textContent = task.title;
 
         const description = document.createElement("p");
-        description.textContent =
-            task.description || "No description";
+        description.textContent = task.description || "No description";
 
         const status = document.createElement("span");
         status.className = "status " + task.status.toLowerCase();
@@ -296,44 +280,34 @@ function render() {
 
         const created = document.createElement("p");
         created.className = "created";
-        created.textContent =
-            "Created: " + (task.createdAt || "Date unavailable");
+        created.textContent = "Created: " +
+            (task.createdAt || "Date unavailable");
 
         info.append(heading, description, status, created);
 
-
-        // Action Buttons
         const actions = document.createElement("div");
         actions.className = "actions";
 
-
-        // Complete / Undo
+        // Complete / Undo button
         const complete = document.createElement("button");
         complete.className = "done";
 
         complete.textContent =
-            task.status === "Pending"
-                ? "✓ Complete"
-                : "↩ Undo";
+            task.status === "Pending" ? "✓ Complete" : "↩ Undo";
 
         complete.onclick = () => changeStatus(task.id);
 
-
-        // Edit
+        // Edit button
         const edit = document.createElement("button");
         edit.className = "edit";
         edit.textContent = "Edit";
-
         edit.onclick = () => editTask(task.id);
 
-
-        // Delete
+        // Delete button
         const del = document.createElement("button");
         del.className = "delete";
         del.textContent = "Delete";
-
         del.onclick = () => deleteTask(task.id);
-
 
         actions.append(complete, edit, del);
 
@@ -344,31 +318,34 @@ function render() {
 }
 
 
-// FILTER BUTTONS
+// Filter buttons
 function setFilter(filter) {
+
     currentFilter = filter;
 
     document.querySelectorAll("[data-filter]").forEach(btn => {
+
         btn.classList.toggle(
             "active",
             btn.dataset.filter === filter
         );
+
     });
 
     render();
 }
 
-
 document.querySelectorAll("[data-filter]").forEach(btn => {
+
     btn.addEventListener("click", () => {
         setFilter(btn.dataset.filter);
     });
+
 });
 
-
-// SEARCH
+// Search
 $("search").addEventListener("input", render);
 
 
-// INITIAL LOAD
+// Initial loading
 loadTasks();
