@@ -1,73 +1,108 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TaskFlow | Task Management</title>
+<title>TaskFlow | Premium Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="task-cards.css">
 </head>
 <body>
 
 <div class="app">
 <aside class="sidebar">
-  <div class="brand"><div class="logo">✓</div><h2>TaskFlow</h2></div>
-  <p class="menu-label">WORKSPACE</p>
+  <div class="brand">
+    <div class="logo">✓</div>
+    <h2>TaskFlow</h2>
+  </div>
+  
+  <p class="menu-label">MAIN MENU</p>
   <nav class="nav">
     <button class="active" data-filter="all">▦ &nbsp; Dashboard</button>
     <button data-filter="all">☷ &nbsp; All Tasks</button>
     <button data-filter="pending">◷ &nbsp; Pending Tasks</button>
     <button data-filter="completed">✓ &nbsp; Completed Tasks</button>
   </nav>
+  
   <div class="sidebar-bottom">
-    <div class="profile"><div class="avatar">T</div><div><b>Task Manager</b><small>Personal Workspace</small></div></div>
+    <div class="profile">
+      <div class="avatar">T</div>
+      <div>
+        <b>Task Manager</b>
+        <small>Personal Workspace</small>
+      </div>
+    </div>
   </div>
 </aside>
 
 <main>
   <header class="topbar">
-    <div>
-      <p class="eyebrow">YOUR PRODUCTIVITY SPACE</p>
-      <h1>My Tasks</h1>
-      <p class="subtitle">Organize your day, one task at a time.</p>
+    <div class="welcome">
+      <h1>Welcome back, <span>Task Manager</span> 👋</h1>
+      <p class="subtitle">Organize your work. Focus on what matters.</p>
     </div>
-    <div class="date" id="date"></div>
+    
+    <div class="topbar-actions">
+      <div class="search-wrapper">
+        <span class="search-icon">⌕</span>
+        <input id="search" placeholder="Search tasks..." type="text">
+      </div>
+      <div class="date-badge" id="date"></div>
+      <div class="user-profile">
+        <div class="avatar">T</div>
+      </div>
+    </div>
   </header>
 
   <section class="stats">
-    <div class="stat">
-      <div class="stat-icon purple">▤</div>
-      <p>Total Tasks</p>
+    <div class="stat stat-1">
+      <div class="stat-header">
+        <p>Total Tasks</p>
+        <div class="stat-icon">▤</div>
+      </div>
       <h2 id="total">0</h2>
-      <small>All your tasks</small>
+      <div class="stat-footer">
+        <small>All your tasks</small>
+        <span class="trend">+12% ↗</span>
+      </div>
     </div>
-    <div class="stat">
-      <div class="stat-icon orange">◷</div>
-      <p>Pending Tasks</p>
+    
+    <div class="stat stat-2">
+      <div class="stat-header">
+        <p>Pending Tasks</p>
+        <div class="stat-icon">◷</div>
+      </div>
       <h2 id="pending">0</h2>
-      <small>Waiting to be done</small>
+      <div class="stat-footer">
+        <small>Waiting to be done</small>
+        <span class="trend">+5% ↗</span>
+      </div>
     </div>
-    <div class="stat">
-      <div class="stat-icon green">✓</div>
-      <p>Completed Tasks</p>
+    
+    <div class="stat stat-3">
+      <div class="stat-header">
+        <p>Completed Tasks</p>
+        <div class="stat-icon">✓</div>
+      </div>
       <h2 id="completed">0</h2>
-      <small>Successfully finished</small>
+      <div class="stat-footer">
+        <small>Successfully finished</small>
+        <span class="trend">+8% ↗</span>
+      </div>
     </div>
   </section>
 
   <section class="panel">
     <div class="panel-heading">
       <div>
-        <h2 id="listTitle">My Task List</h2>
+        <h2 id="listTitle">Recent Tasks</h2>
         <p>Manage and track your activities</p>
       </div>
       <button class="primary" id="addBtn">＋ Add New Task</button>
     </div>
 
     <div class="toolbar">
-      <div class="search">
-        ⌕ <input id="search" placeholder="Search your tasks...">
-      </div>
       <div class="filters">
         <button class="filter active" data-filter="all">All</button>
         <button class="filter" data-filter="pending">Pending</button>
@@ -110,4 +145,3 @@
 <script src="script.js"></script>
 </body>
 </html>
-
