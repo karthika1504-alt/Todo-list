@@ -24,18 +24,17 @@ async function loadTasks() {
         
         const data = await response.json();
 
-        // Format the data to match our UI needs
+        // Format the data and ensure date is captured properly
         tasks = data.map(task => ({
             ...task,
             status: task.status.charAt(0).toUpperCase() + task.status.slice(1).toLowerCase(),
-            createdAt: task.created_at
+            // Check both created_at and createdAt to be safe
+            createdAt: task.created_at || task.createdAt
         }));
 
         render();
     } catch (error) {
         console.error(error);
-        // Optional: Only alert on critical failure, or just log it to keep UI clean
-        // alert("Backend connection failed"); 
     }
 }
 
@@ -48,15 +47,19 @@ function renderHeatmap() {
     heatmapGrid.innerHTML = '';
     heatmapMonths.innerHTML = '';
 
-    // Count tasks per day based on the database 'createdAt' string
+    // Count tasks per day
     const tasksPerDay = {};
     tasks.forEach(task => {
         if (!task.createdAt) return;
-        // Parse the date string from the database
-        const dateObj = new Date(task.createdAt);
-        if (isNaN(dateObj)) return; // Skip invalid dates
-        const dateStr = dateObj.toDateString();
-        tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
+        
+        // FIX: Replace space with 'T' to make the date string universally parsable
+        const safeDateString = task.createdAt.toString().replace(' ', 'T');
+        const dateObj = new Date(safeDateString);
+        
+        if (!isNaN(dateObj)) {
+            const dateStr = dateObj.toDateString();
+            tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
+        }
     });
 
     // Setup Dates (Go back exactly 6 months)
@@ -123,7 +126,7 @@ function openModal(task = null) {
     $("title").value = task ? task.title : "";
     $("description").value = task ? task.description : "";
 
-    $("modalBg").classList.add("active"); // Changed to 'active' for our new CSS
+    $("modalBg").classList.add("active"); 
     $("title").focus();
 }
 
@@ -158,20 +161,18 @@ $("taskForm").addEventListener("submit", async e => {
     const taskData = {
         title: title,
         description: description,
-        status: existingTask ? existingTask.status : "Pending" // Keep original status case
+        status: existingTask ? existingTask.status : "Pending"
     };
 
     try {
         let response;
         if (editingId !== null) {
-            // EDIT TASK
             response = await fetch(`${API_URL}/${editingId}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(taskData)
             });
         } else {
-            // ADD TASK
             response = await fetch(API_URL, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -183,7 +184,7 @@ $("taskForm").addEventListener("submit", async e => {
         if (!response.ok) throw new Error(result.error || "Task operation failed");
 
         closeModal();
-        await loadTasks(); // Reload fresh data from database
+        await loadTasks();
 
     } catch (error) {
         console.error(error);
@@ -275,16 +276,16 @@ function render() {
             const card = document.createElement("article");
             card.className = "task " + (task.status.toLowerCase() === "completed" ? "completed" : "");
             
-            // Format date safely
+            // FIX: Safe Date Parsing for the UI
             let dateDisplay = "Date unavailable";
             if (task.createdAt) {
-                const d = new Date(task.createdAt);
+                const safeDateString = task.createdAt.toString().replace(' ', 'T');
+                const d = new Date(safeDateString);
                 if (!isNaN(d)) {
                     dateDisplay = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 }
             }
 
-            // Generate our Premium UI Card HTML
             card.innerHTML = `
                 <div class="task-content">
                     <h3>${task.title}</h3>
@@ -332,7 +333,6 @@ document.querySelectorAll("[data-filter]").forEach(btn => {
     btn.addEventListener("click", () => {
         currentFilter = btn.dataset.filter;
         
-        // Update active class on all filter buttons
         document.querySelectorAll("[data-filter]").forEach(b => {
             b.classList.toggle("active", b.dataset.filter === currentFilter);
         });
