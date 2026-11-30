@@ -100,8 +100,22 @@
         <p>Your productivity over the last 6 months</p>
       </div>
     </div>
-    <!-- JS will generate the grid here -->
-    <div class="heatmap-grid" id="heatmapGrid"></div>
+    
+    <div class="heatmap-container">
+      <!-- Days of the week (Left Side) -->
+      <div class="heatmap-days">
+        <span>Mon</span>
+        <span>Wed</span>
+        <span>Fri</span>
+      </div>
+      
+      <div class="heatmap-content">
+        <!-- Months (Top) -->
+        <div class="heatmap-months" id="heatmapMonths"></div>
+        <!-- The Grid -->
+        <div class="heatmap-grid" id="heatmapGrid"></div>
+      </div>
+    </div>
   </section>
  
   <section class="panel">
