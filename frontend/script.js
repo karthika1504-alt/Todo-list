@@ -40,42 +40,79 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- DYNAMIC GITHUB HEATMAP ---
-  function renderHeatmap() {
-    if (!heatmapGrid) return;
+    function renderHeatmap() {
+    const heatmapGrid = document.getElementById('heatmapGrid');
+    const heatmapMonths = document.getElementById('heatmapMonths');
+    if (!heatmapGrid || !heatmapMonths) return;
+    
     heatmapGrid.innerHTML = '';
+    heatmapMonths.innerHTML = '';
 
-    // 1. Calculate tasks per day for the last 168 days (24 weeks x 7 days)
+    // 1. Count tasks per day
     const tasksPerDay = {};
     tasks.forEach(task => {
       const dateStr = new Date(task.id).toDateString();
       tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
     });
 
-    // 2. Generate the grid (168 cells total)
+    // 2. Setup Dates (Go back exactly 6 months)
     const today = new Date();
-    // Go back ~6 months (approx 168 days)
+    today.setHours(0,0,0,0);
+    
     const startDate = new Date(today);
-    startDate.setDate(today.getDate() - 167); 
+    startDate.setMonth(startDate.getMonth() - 6);
+    
+    // Align start date to the previous Sunday so the grid lines up perfectly
+    const startDayOfWeek = startDate.getDay(); // 0 is Sunday
+    startDate.setDate(startDate.getDate() - startDayOfWeek);
 
-    for (let i = 0; i < 168; i++) {
-      const currentDate = new Date(startDate);
-      currentDate.setDate(startDate.getDate() + i);
-      
+    const endDate = new Date(today);
+    // Align end date to the next Saturday
+    const endDayOfWeek = endDate.getDay();
+    endDate.setDate(endDate.getDate() + (6 - endDayOfWeek));
+
+    // 3. Generate Grid & Month Labels
+    let currentDate = new Date(startDate);
+    let lastMonth = -1;
+    let columnIndex = 0;
+
+    while (currentDate <= endDate) {
       const dateStr = currentDate.toDateString();
       const count = tasksPerDay[dateStr] || 0;
+      const dayOfWeek = currentDate.getDay();
+      const month = currentDate.getMonth();
 
-      // Determine color level based on task count
+      // Add Month Label (on the first week of the month)
+      if (month !== lastMonth && dayOfWeek === 0) {
+        const monthLabel = document.createElement('span');
+        monthLabel.className = 'month-label';
+        monthLabel.textContent = currentDate.toLocaleString('default', { month: 'short' });
+        // Position based on column index (each column is 14px wide + 4px gap = 18px)
+        monthLabel.style.left = `${columnIndex * 18}px`; 
+        heatmapMonths.appendChild(monthLabel);
+        lastMonth = month;
+      }
+
+      // Add the square
+      const cell = document.createElement('div');
       let level = '';
       if (count > 0 && count <= 1) level = 'active-1';
       else if (count === 2) level = 'active-2';
       else if (count >= 3) level = 'active-3';
 
-      const cell = document.createElement('div');
       cell.className = `heatmap-cell ${level}`;
-      cell.title = `${count} tasks on ${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
-      
+      cell.title = `${count} tasks on ${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
       heatmapGrid.appendChild(cell);
+
+      // Move to next day
+      currentDate.setDate(currentDate.getDate() + 1);
+      
+      // If it's Saturday (end of the week), increment the column index for the month labels
+      if (dayOfWeek === 6) {
+        columnIndex++;
+      }
     }
+  }
   }
 
   function renderTasks() {
