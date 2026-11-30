@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const totalEl = document.getElementById('total');
   const pendingEl = document.getElementById('pending');
   const completedEl = document.getElementById('completed');
+  const heatmapGrid = document.getElementById('heatmapGrid');
   
   const modalBg = document.getElementById('modalBg');
   const addBtn = document.getElementById('addBtn');
@@ -24,7 +25,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const navBtns = document.querySelectorAll('.nav button');
   const searchInput = document.getElementById('search');
 
-  // State for editing
   let editingId = null;
 
   // --- 3. Core Functions ---
@@ -34,18 +34,51 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateStats() {
-    const total = tasks.length;
-    const pending = tasks.filter(t => t.status === 'pending').length;
-    const completed = tasks.filter(t => t.status === 'completed').length;
+    totalEl.textContent = tasks.length;
+    pendingEl.textContent = tasks.filter(t => t.status === 'pending').length;
+    completedEl.textContent = tasks.filter(t => t.status === 'completed').length;
+  }
 
-    // Animate numbers (optional simple effect)
-    totalEl.textContent = total;
-    pendingEl.textContent = pending;
-    completedEl.textContent = completed;
+  // --- DYNAMIC GITHUB HEATMAP ---
+  function renderHeatmap() {
+    if (!heatmapGrid) return;
+    heatmapGrid.innerHTML = '';
+
+    // 1. Calculate tasks per day for the last 168 days (24 weeks x 7 days)
+    const tasksPerDay = {};
+    tasks.forEach(task => {
+      const dateStr = new Date(task.id).toDateString();
+      tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
+    });
+
+    // 2. Generate the grid (168 cells total)
+    const today = new Date();
+    // Go back ~6 months (approx 168 days)
+    const startDate = new Date(today);
+    startDate.setDate(today.getDate() - 167); 
+
+    for (let i = 0; i < 168; i++) {
+      const currentDate = new Date(startDate);
+      currentDate.setDate(startDate.getDate() + i);
+      
+      const dateStr = currentDate.toDateString();
+      const count = tasksPerDay[dateStr] || 0;
+
+      // Determine color level based on task count
+      let level = '';
+      if (count > 0 && count <= 1) level = 'active-1';
+      else if (count === 2) level = 'active-2';
+      else if (count >= 3) level = 'active-3';
+
+      const cell = document.createElement('div');
+      cell.className = `heatmap-cell ${level}`;
+      cell.title = `${count} tasks on ${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+      
+      heatmapGrid.appendChild(cell);
+    }
   }
 
   function renderTasks() {
-    // Filter tasks based on current filter and search query
     let filteredTasks = tasks.filter(task => {
       const matchesFilter = currentFilter === 'all' || task.status === currentFilter;
       const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -53,7 +86,6 @@ document.addEventListener('DOMContentLoaded', () => {
       return matchesFilter && matchesSearch;
     });
 
-    // Sort tasks: Pending first, then by date created (newest first)
     filteredTasks.sort((a, b) => {
       if (a.status === b.status) return b.id - a.id;
       return a.status === 'pending' ? -1 : 1;
@@ -62,10 +94,8 @@ document.addEventListener('DOMContentLoaded', () => {
     taskList.innerHTML = '';
 
     if (filteredTasks.length === 0) {
-      // Show Empty State
       if (emptyState) emptyState.style.display = 'flex';
     } else {
-      // Hide Empty State
       if (emptyState) emptyState.style.display = 'none';
 
       filteredTasks.forEach(task => {
@@ -75,16 +105,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const dateStr = new Date(task.id).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
+        // Note: wrapped the status and buttons in a .task-right div
         card.innerHTML = `
           <div class="task-content">
             <h3>${task.title}</h3>
             <p>${task.description || 'No description provided.'}</p>
             <div class="created">📅 Created: ${dateStr}</div>
           </div>
-          <div class="task-actions-container" style="display: flex; flex-direction: column; align-items: flex-end; gap: 12px;">
+          <div class="task-right">
             <span class="status ${task.status}">${task.status.toUpperCase()}</span>
             <div class="actions">
-              ${task.status === 'pending' ? `<button class="done" data-action="toggle">✓ Done</button>` : `<button class="edit" data-action="toggle">↺ Undo</button>`}
+              ${task.status === 'pending' 
+                ? `<button class="done" data-action="toggle">✓ Done</button>` 
+                : `<button class="edit" data-action="toggle">↺ Undo</button>`}
               <button class="edit" data-action="edit">✎ Edit</button>
               <button class="delete" data-action="delete">🗑 Delete</button>
             </div>
@@ -96,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     updateStats();
+    renderHeatmap(); // Update heatmap whenever tasks change
     saveToLocalStorage();
   }
 
@@ -122,17 +156,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // --- 4. Event Listeners ---
 
-  // Open Modal
   addBtn.addEventListener('click', () => openModal(false));
-  
-  // Close Modal
   closeBtn.addEventListener('click', closeModal);
   cancelBtn.addEventListener('click', closeModal);
   modalBg.addEventListener('click', (e) => {
     if (e.target === modalBg) closeModal();
   });
 
-  // Submit Form (Add / Edit)
   taskForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const title = titleInput.value.trim();
@@ -141,14 +171,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!title) return;
 
     if (editingId) {
-      // Edit existing task
       const taskIndex = tasks.findIndex(t => t.id === editingId);
       if (taskIndex > -1) {
         tasks[taskIndex].title = title;
         tasks[taskIndex].description = description;
       }
     } else {
-      // Add new task
       tasks.push({
         id: Date.now(),
         title: title,
@@ -161,7 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderTasks();
   });
 
-  // --- EVENT DELEGATION FOR DYNAMIC BUTTONS ---
+  // Event Delegation for Task Buttons
   taskList.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
@@ -178,7 +206,6 @@ document.addEventListener('DOMContentLoaded', () => {
       renderTasks();
     } 
     else if (action === 'delete') {
-      // Optional: Add a confirm dialog
       if (confirm('Are you sure you want to delete this task?')) {
         tasks.splice(taskIndex, 1);
         renderTasks();
@@ -189,7 +216,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Filter Buttons
   filterBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       filterBtns.forEach(b => b.classList.remove('active'));
@@ -199,18 +225,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Sidebar Navigation (Syncs with filters)
   navBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       navBtns.forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       
-      const filter = btn.dataset.filter;
-      currentFilter = filter;
+      currentFilter = btn.dataset.filter;
       
-      // Update active state on the main filter buttons
       filterBtns.forEach(b => {
-        if (b.dataset.filter === filter) b.classList.add('active');
+        if (b.dataset.filter === currentFilter) b.classList.add('active');
         else b.classList.remove('active');
       });
 
@@ -218,7 +241,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Search Input
   searchInput.addEventListener('input', (e) => {
     searchQuery = e.target.value;
     renderTasks();
