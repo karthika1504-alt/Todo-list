@@ -28,7 +28,7 @@
   <div class="sidebar-bottom">
     <div class="profile">
       <div class="avatar">T</div>
-      <div>
+      <div class="profile-info">
         <b>Task Manager</b>
         <small>Personal Workspace</small>
       </div>
@@ -48,7 +48,6 @@
         <span class="search-icon">⌕</span>
         <input id="search" placeholder="Search tasks..." type="text">
       </div>
-      <div class="date-badge" id="date"></div>
       <div class="user-profile">
         <div class="avatar">T</div>
       </div>
@@ -93,6 +92,27 @@
     </div>
   </section>
 
+  <!-- NEW: GITHUB STYLE HEATMAP -->
+  <section class="heatmap-section">
+    <div class="heatmap-header">
+      <div>
+        <h2>Activity Map</h2>
+        <p>Your productivity over the last 6 months</p>
+      </div>
+    </div>
+    <div class="heatmap-grid">
+      <!-- This generates 96 cells (24 cols x 4 rows) for the visual effect -->
+      <!-- Replace with JS logic later to make it dynamic based on real data -->
+      <div class="heatmap-cell active-1"></div><div class="heatmap-cell"></div><div class="heatmap-cell active-2"></div><div class="heatmap-cell"></div>
+      <div class="heatmap-cell active-3"></div><div class="heatmap-cell active-1"></div><div class="heatmap-cell"></div><div class="heatmap-cell active-2"></div>
+      <div class="heatmap-cell"></div><div class="heatmap-cell active-3"></div><div class="heatmap-cell active-1"></div><div class="heatmap-cell"></div>
+      <div class="heatmap-cell active-2"></div><div class="heatmap-cell"></div><div class="heatmap-cell active-3"></div><div class="heatmap-cell active-1"></div>
+      <div class="heatmap-cell"></div><div class="heatmap-cell active-2"></div><div class="heatmap-cell"></div><div class="heatmap-cell active-3"></div>
+      <div class="heatmap-cell active-1"></div><div class="heatmap-cell"></div><div class="heatmap-cell active-2"></div><div class="heatmap-cell"></div>
+      <!-- Add more rows via JS or manually -->
+    </div>
+  </section>
+
   <section class="panel">
     <div class="panel-heading">
       <div>
@@ -110,7 +130,15 @@
       </div>
     </div>
 
-    <div class="task-list" id="taskList"></div>
+    <!-- The JS will inject tasks here. If empty, we will show a placeholder -->
+    <div class="task-list" id="taskList">
+      <!-- Placeholder Empty State (JS should overwrite this when tasks are added) -->
+      <div class="empty-state" id="emptyState">
+        <div class="empty-state-icon">📝</div>
+        <h3>No tasks yet</h3>
+        <p>Click "Add New Task" to create your first task and boost your productivity!</p>
+      </div>
+    </div>
   </section>
 
   <footer>© 2026 TaskFlow. Stay organized and productive.</footer>
