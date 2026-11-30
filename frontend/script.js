@@ -113,7 +113,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   }
-  }
 
   function renderTasks() {
     let filteredTasks = tasks.filter(task => {
