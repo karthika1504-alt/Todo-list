@@ -7,16 +7,17 @@ let editingId = null;
 
 const $ = id => document.getElementById(id);
 
-// Display current date
-if ($("date")) {
-    $("date").textContent = new Date().toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "long",
-        year: "numeric"
-    });
+// --- 1. DATE HELPERS ---
+// Safe parser for database strings
+function parseDate(dateString) {
+    if (!dateString) return null;
+    // Replace space with 'T' to handle MySQL "2024-05-20 10:00:00"
+    const safeDateString = dateString.toString().replace(' ', 'T');
+    const d = new Date(safeDateString);
+    return isNaN(d) ? null : d;
 }
 
-// --- 1. LOAD TASKS FROM BACKEND ---
+// --- 2. LOAD TASKS FROM BACKEND ---
 async function loadTasks() {
     try {
         const response = await fetch(API_URL);
@@ -24,21 +25,38 @@ async function loadTasks() {
         
         const data = await response.json();
 
-        // Format the data and ensure date is captured properly
-        tasks = data.map(task => ({
-            ...task,
-            status: task.status.charAt(0).toUpperCase() + task.status.slice(1).toLowerCase(),
-            // Check both created_at and createdAt to be safe
-            createdAt: task.created_at || task.createdAt
-        }));
+        // Get our local saved dates (fallback)
+        const localDates = JSON.parse(localStorage.getItem('taskflow_local_dates')) || {};
+
+        tasks = data.map(task => {
+            // Try to get the date from the backend
+            let rawDate = task.created_at || task.createdAt || task.date_created || task.date;
+            
+            // If backend didn't send a date, try our local storage
+            if (!rawDate && localDates[task.id]) {
+                rawDate = localDates[task.id];
+            }
+
+            // Final fallback: if we absolutely have no date, use today (but warn)
+            if (!rawDate) {
+                rawDate = new Date().toISOString();
+            }
+
+            return {
+                ...task,
+                status: task.status.charAt(0).toUpperCase() + task.status.slice(1).toLowerCase(),
+                createdAt: rawDate
+            };
+        });
 
         render();
     } catch (error) {
         console.error(error);
+        alert("Backend connection failed");
     }
 }
 
-// --- 2. DYNAMIC GITHUB HEATMAP ---
+// --- 3. DYNAMIC GITHUB HEATMAP ---
 function renderHeatmap() {
     const heatmapGrid = $('heatmapGrid');
     const heatmapMonths = $('heatmapMonths');
@@ -47,29 +65,22 @@ function renderHeatmap() {
     heatmapGrid.innerHTML = '';
     heatmapMonths.innerHTML = '';
 
-    // Count tasks per day
     const tasksPerDay = {};
     tasks.forEach(task => {
-        if (!task.createdAt) return;
+        const dateObj = parseDate(task.createdAt);
+        if (!dateObj) return; 
         
-        // FIX: Replace space with 'T' to make the date string universally parsable
-        const safeDateString = task.createdAt.toString().replace(' ', 'T');
-        const dateObj = new Date(safeDateString);
-        
-        if (!isNaN(dateObj)) {
-            const dateStr = dateObj.toDateString();
-            tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
-        }
+        // Use local date string to avoid timezone shifting
+        const dateStr = dateObj.toDateString();
+        tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
     });
 
-    // Setup Dates (Go back exactly 6 months)
     const today = new Date();
     today.setHours(0,0,0,0);
     
     const startDate = new Date(today);
     startDate.setMonth(startDate.getMonth() - 6);
     
-    // Align start date to previous Sunday
     const startDayOfWeek = startDate.getDay(); 
     startDate.setDate(startDate.getDate() - startDayOfWeek);
 
@@ -87,7 +98,6 @@ function renderHeatmap() {
         const dayOfWeek = currentDate.getDay();
         const month = currentDate.getMonth();
 
-        // Add Month Label
         if (month !== lastMonth && dayOfWeek === 0) {
             const monthLabel = document.createElement('span');
             monthLabel.className = 'month-label';
@@ -97,7 +107,6 @@ function renderHeatmap() {
             lastMonth = month;
         }
 
-        // Add the square
         const cell = document.createElement('div');
         let level = '';
         if (count > 0 && count <= 1) level = 'active-1';
@@ -109,23 +118,17 @@ function renderHeatmap() {
         heatmapGrid.appendChild(cell);
 
         currentDate.setDate(currentDate.getDate() + 1);
-        
-        if (dayOfWeek === 6) {
-            columnIndex++;
-        }
+        if (dayOfWeek === 6) columnIndex++;
     }
 }
 
-// --- 3. MODAL LOGIC ---
+// --- 4. MODAL LOGIC ---
 function openModal(task = null) {
     editingId = task ? task.id : null;
-
     $("modalTitle").textContent = task ? "Edit Task" : "Create New Task";
     $("saveBtn").textContent = task ? "Update Task" : "Save Task";
-
     $("title").value = task ? task.title : "";
     $("description").value = task ? task.description : "";
-
     $("modalBg").classList.add("active"); 
     $("title").focus();
 }
@@ -136,7 +139,6 @@ function closeModal() {
     editingId = null;
 }
 
-// Modal buttons
 $("addBtn").addEventListener("click", () => openModal());
 $("closeBtn").addEventListener("click", closeModal);
 $("cancelBtn").addEventListener("click", closeModal);
@@ -144,20 +146,15 @@ $("modalBg").addEventListener("click", (e) => {
     if (e.target === $("modalBg")) closeModal();
 });
 
-// --- 4. ADD / EDIT TASK ---
+// --- 5. ADD / EDIT TASK ---
 $("taskForm").addEventListener("submit", async e => {
     e.preventDefault();
-
     const title = $("title").value.trim();
     const description = $("description").value.trim();
 
-    if (!title) {
-        alert("Please enter a task title.");
-        return;
-    }
+    if (!title) return alert("Please enter a task title.");
 
     const existingTask = editingId !== null ? tasks.find(t => t.id === editingId) : null;
-
     const taskData = {
         title: title,
         description: description,
@@ -183,20 +180,25 @@ $("taskForm").addEventListener("submit", async e => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Task operation failed");
 
-        closeModal();
-        await loadTasks();
+        // If we are adding a new task, we save today's date locally just in case the backend forgets
+        if (editingId === null && result.id) {
+            const localDates = JSON.parse(localStorage.getItem('taskflow_local_dates')) || {};
+            localDates[result.id] = new Date().toISOString();
+            localStorage.setItem('taskflow_local_dates', JSON.stringify(localDates));
+        }
 
+        closeModal();
+        await loadTasks(); 
     } catch (error) {
         console.error(error);
         alert(error.message);
     }
 });
 
-// --- 5. CHANGE STATUS (Complete / Undo) ---
+// --- 6. CHANGE STATUS ---
 async function changeStatus(id) {
     const task = tasks.find(t => t.id === id);
     if (!task) return;
-
     const newStatus = task.status.toLowerCase() === "pending" ? "Completed" : "Pending";
 
     try {
@@ -209,63 +211,49 @@ async function changeStatus(id) {
                 status: newStatus
             })
         });
-
-        if (!response.ok) {
-            const result = await response.json();
-            throw new Error(result.error || "Status update failed");
-        }
-
+        if (!response.ok) throw new Error("Status update failed");
         await loadTasks();
-
     } catch (error) {
         console.error(error);
         alert(error.message);
     }
 }
 
-// --- 6. DELETE TASK ---
+// --- 7. DELETE TASK ---
 async function deleteTask(id) {
     if (!confirm("Are you sure you want to delete this task?")) return;
-
     try {
-        const response = await fetch(`${API_URL}/${id}`, {
-            method: "DELETE"
-        });
-
-        if (!response.ok) {
-            const result = await response.json();
-            throw new Error(result.error || "Delete failed");
-        }
+        const response = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Delete failed");
+        
+        // Clean up local storage
+        const localDates = JSON.parse(localStorage.getItem('taskflow_local_dates')) || {};
+        delete localDates[id];
+        localStorage.setItem('taskflow_local_dates', JSON.stringify(localDates));
 
         await loadTasks();
-
     } catch (error) {
         console.error(error);
         alert(error.message);
     }
 }
 
-// --- 7. RENDER UI ---
+// --- 8. RENDER UI ---
 function render() {
     const search = $("search").value.toLowerCase();
-
     const filtered = tasks.filter(task => {
         const matchesFilter = currentFilter === "all" || task.status.toLowerCase() === currentFilter;
-        const matchesSearch = task.title.toLowerCase().includes(search) ||
-                              (task.description || "").toLowerCase().includes(search);
+        const matchesSearch = task.title.toLowerCase().includes(search) || (task.description || "").toLowerCase().includes(search);
         return matchesFilter && matchesSearch;
     });
 
-    // Dashboard counts
     $("total").textContent = tasks.length;
     $("pending").textContent = tasks.filter(t => t.status.toLowerCase() === "pending").length;
     $("completed").textContent = tasks.filter(t => t.status.toLowerCase() === "completed").length;
-
     $("listTitle").textContent = currentFilter === "all" ? "Recent Tasks" : currentFilter + " Tasks";
 
     $("taskList").innerHTML = "";
 
-    // Dynamic Empty State
     const emptyState = $("emptyState");
     if (filtered.length === 0) {
         if (emptyState) emptyState.style.display = "flex";
@@ -276,15 +264,8 @@ function render() {
             const card = document.createElement("article");
             card.className = "task " + (task.status.toLowerCase() === "completed" ? "completed" : "");
             
-            // FIX: Safe Date Parsing for the UI
-            let dateDisplay = "Date unavailable";
-            if (task.createdAt) {
-                const safeDateString = task.createdAt.toString().replace(' ', 'T');
-                const d = new Date(safeDateString);
-                if (!isNaN(d)) {
-                    dateDisplay = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                }
-            }
+            const dateObj = parseDate(task.createdAt);
+            const dateDisplay = dateObj ? dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : "Unknown";
 
             card.innerHTML = `
                 <div class="task-content">
@@ -303,20 +284,16 @@ function render() {
                     </div>
                 </div>
             `;
-
             $("taskList").appendChild(card);
         });
     }
-
-    // Update the Heatmap
     renderHeatmap();
 }
 
-// --- 8. EVENT DELEGATION FOR BUTTONS ---
+// --- 9. EVENT LISTENERS ---
 $("taskList").addEventListener("click", (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-
     const action = btn.dataset.action;
     const taskId = Number(btn.dataset.id);
 
@@ -328,15 +305,12 @@ $("taskList").addEventListener("click", (e) => {
     }
 });
 
-// --- 9. FILTERS & SEARCH ---
 document.querySelectorAll("[data-filter]").forEach(btn => {
     btn.addEventListener("click", () => {
         currentFilter = btn.dataset.filter;
-        
         document.querySelectorAll("[data-filter]").forEach(b => {
             b.classList.toggle("active", b.dataset.filter === currentFilter);
         });
-
         render();
     });
 });
