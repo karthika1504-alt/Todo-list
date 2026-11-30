@@ -1,287 +1,347 @@
-document.addEventListener('DOMContentLoaded', () => {
-  // --- 1. State Management ---
-  let tasks = JSON.parse(localStorage.getItem('taskflow_tasks')) || [];
-  let currentFilter = 'all';
-  let searchQuery = '';
+const API_URL = "https://todo-list-0tpy.onrender.com/api/tasks";
 
-  // --- 2. DOM Elements ---
-  const taskList = document.getElementById('taskList');
-  const emptyState = document.getElementById('emptyState');
-  const totalEl = document.getElementById('total');
-  const pendingEl = document.getElementById('pending');
-  const completedEl = document.getElementById('completed');
-  const heatmapGrid = document.getElementById('heatmapGrid');
-  
-  const modalBg = document.getElementById('modalBg');
-  const addBtn = document.getElementById('addBtn');
-  const closeBtn = document.getElementById('closeBtn');
-  const cancelBtn = document.getElementById('cancelBtn');
-  const taskForm = document.getElementById('taskForm');
-  const modalTitle = document.getElementById('modalTitle');
-  const titleInput = document.getElementById('title');
-  const descInput = document.getElementById('description');
-  
-  const filterBtns = document.querySelectorAll('.filter');
-  const navBtns = document.querySelectorAll('.nav button');
-  const searchInput = document.getElementById('search');
+let tasks = [];
+let currentFilter = "all";
+let searchQuery = "";
+let editingId = null;
 
-  let editingId = null;
+const $ = id => document.getElementById(id);
 
-  // --- 3. Core Functions ---
+// Display current date
+if ($("date")) {
+    $("date").textContent = new Date().toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+    });
+}
 
-  function saveToLocalStorage() {
-    localStorage.setItem('taskflow_tasks', JSON.stringify(tasks));
-  }
+// --- 1. LOAD TASKS FROM BACKEND ---
+async function loadTasks() {
+    try {
+        const response = await fetch(API_URL);
+        if (!response.ok) throw new Error("Failed to load tasks");
+        
+        const data = await response.json();
 
-  function updateStats() {
-    totalEl.textContent = tasks.length;
-    pendingEl.textContent = tasks.filter(t => t.status === 'pending').length;
-    completedEl.textContent = tasks.filter(t => t.status === 'completed').length;
-  }
+        // Format the data to match our UI needs
+        tasks = data.map(task => ({
+            ...task,
+            status: task.status.charAt(0).toUpperCase() + task.status.slice(1).toLowerCase(),
+            createdAt: task.created_at
+        }));
 
-  // --- DYNAMIC GITHUB HEATMAP ---
-    function renderHeatmap() {
-    const heatmapGrid = document.getElementById('heatmapGrid');
-    const heatmapMonths = document.getElementById('heatmapMonths');
+        render();
+    } catch (error) {
+        console.error(error);
+        // Optional: Only alert on critical failure, or just log it to keep UI clean
+        // alert("Backend connection failed"); 
+    }
+}
+
+// --- 2. DYNAMIC GITHUB HEATMAP ---
+function renderHeatmap() {
+    const heatmapGrid = $('heatmapGrid');
+    const heatmapMonths = $('heatmapMonths');
     if (!heatmapGrid || !heatmapMonths) return;
     
     heatmapGrid.innerHTML = '';
     heatmapMonths.innerHTML = '';
 
-    // 1. Count tasks per day
+    // Count tasks per day based on the database 'createdAt' string
     const tasksPerDay = {};
     tasks.forEach(task => {
-      const dateStr = new Date(task.id).toDateString();
-      tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
+        if (!task.createdAt) return;
+        // Parse the date string from the database
+        const dateObj = new Date(task.createdAt);
+        if (isNaN(dateObj)) return; // Skip invalid dates
+        const dateStr = dateObj.toDateString();
+        tasksPerDay[dateStr] = (tasksPerDay[dateStr] || 0) + 1;
     });
 
-    // 2. Setup Dates (Go back exactly 6 months)
+    // Setup Dates (Go back exactly 6 months)
     const today = new Date();
     today.setHours(0,0,0,0);
     
     const startDate = new Date(today);
     startDate.setMonth(startDate.getMonth() - 6);
     
-    // Align start date to the previous Sunday so the grid lines up perfectly
-    const startDayOfWeek = startDate.getDay(); // 0 is Sunday
+    // Align start date to previous Sunday
+    const startDayOfWeek = startDate.getDay(); 
     startDate.setDate(startDate.getDate() - startDayOfWeek);
 
     const endDate = new Date(today);
-    // Align end date to the next Saturday
     const endDayOfWeek = endDate.getDay();
     endDate.setDate(endDate.getDate() + (6 - endDayOfWeek));
 
-    // 3. Generate Grid & Month Labels
     let currentDate = new Date(startDate);
     let lastMonth = -1;
     let columnIndex = 0;
 
     while (currentDate <= endDate) {
-      const dateStr = currentDate.toDateString();
-      const count = tasksPerDay[dateStr] || 0;
-      const dayOfWeek = currentDate.getDay();
-      const month = currentDate.getMonth();
+        const dateStr = currentDate.toDateString();
+        const count = tasksPerDay[dateStr] || 0;
+        const dayOfWeek = currentDate.getDay();
+        const month = currentDate.getMonth();
 
-      // Add Month Label (on the first week of the month)
-      if (month !== lastMonth && dayOfWeek === 0) {
-        const monthLabel = document.createElement('span');
-        monthLabel.className = 'month-label';
-        monthLabel.textContent = currentDate.toLocaleString('default', { month: 'short' });
-        // Position based on column index (each column is 14px wide + 4px gap = 18px)
-        monthLabel.style.left = `${columnIndex * 18}px`; 
-        heatmapMonths.appendChild(monthLabel);
-        lastMonth = month;
-      }
+        // Add Month Label
+        if (month !== lastMonth && dayOfWeek === 0) {
+            const monthLabel = document.createElement('span');
+            monthLabel.className = 'month-label';
+            monthLabel.textContent = currentDate.toLocaleString('default', { month: 'short' });
+            monthLabel.style.left = `${columnIndex * 18}px`; 
+            heatmapMonths.appendChild(monthLabel);
+            lastMonth = month;
+        }
 
-      // Add the square
-      const cell = document.createElement('div');
-      let level = '';
-      if (count > 0 && count <= 1) level = 'active-1';
-      else if (count === 2) level = 'active-2';
-      else if (count >= 3) level = 'active-3';
+        // Add the square
+        const cell = document.createElement('div');
+        let level = '';
+        if (count > 0 && count <= 1) level = 'active-1';
+        else if (count === 2) level = 'active-2';
+        else if (count >= 3) level = 'active-3';
 
-      cell.className = `heatmap-cell ${level}`;
-      cell.title = `${count} tasks on ${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
-      heatmapGrid.appendChild(cell);
+        cell.className = `heatmap-cell ${level}`;
+        cell.title = `${count} tasks on ${currentDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        heatmapGrid.appendChild(cell);
 
-      // Move to next day
-      currentDate.setDate(currentDate.getDate() + 1);
-      
-      // If it's Saturday (end of the week), increment the column index for the month labels
-      if (dayOfWeek === 6) {
-        columnIndex++;
-      }
+        currentDate.setDate(currentDate.getDate() + 1);
+        
+        if (dayOfWeek === 6) {
+            columnIndex++;
+        }
     }
-  }
+}
 
-  function renderTasks() {
-    let filteredTasks = tasks.filter(task => {
-      const matchesFilter = currentFilter === 'all' || task.status === currentFilter;
-      const matchesSearch = task.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            (task.description && task.description.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchesFilter && matchesSearch;
-    });
+// --- 3. MODAL LOGIC ---
+function openModal(task = null) {
+    editingId = task ? task.id : null;
 
-    filteredTasks.sort((a, b) => {
-      if (a.status === b.status) return b.id - a.id;
-      return a.status === 'pending' ? -1 : 1;
-    });
+    $("modalTitle").textContent = task ? "Edit Task" : "Create New Task";
+    $("saveBtn").textContent = task ? "Update Task" : "Save Task";
 
-    taskList.innerHTML = '';
+    $("title").value = task ? task.title : "";
+    $("description").value = task ? task.description : "";
 
-    if (filteredTasks.length === 0) {
-      if (emptyState) emptyState.style.display = 'flex';
-    } else {
-      if (emptyState) emptyState.style.display = 'none';
+    $("modalBg").classList.add("active"); // Changed to 'active' for our new CSS
+    $("title").focus();
+}
 
-      filteredTasks.forEach(task => {
-        const card = document.createElement('div');
-        card.className = `task ${task.status === 'completed' ? 'completed' : ''}`;
-        card.dataset.id = task.id;
-
-        const dateStr = new Date(task.id).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-        // Note: wrapped the status and buttons in a .task-right div
-        card.innerHTML = `
-          <div class="task-content">
-            <h3>${task.title}</h3>
-            <p>${task.description || 'No description provided.'}</p>
-            <div class="created">📅 Created: ${dateStr}</div>
-          </div>
-          <div class="task-right">
-            <span class="status ${task.status}">${task.status.toUpperCase()}</span>
-            <div class="actions">
-              ${task.status === 'pending' 
-                ? `<button class="done" data-action="toggle">✓ Done</button>` 
-                : `<button class="edit" data-action="toggle">↺ Undo</button>`}
-              <button class="edit" data-action="edit">✎ Edit</button>
-              <button class="delete" data-action="delete">🗑 Delete</button>
-            </div>
-          </div>
-        `;
-
-        taskList.appendChild(card);
-      });
-    }
-
-    updateStats();
-    renderHeatmap(); // Update heatmap whenever tasks change
-    saveToLocalStorage();
-  }
-
-  function openModal(isEdit = false, task = null) {
-    modalBg.classList.add('active');
-    if (isEdit && task) {
-      modalTitle.textContent = 'Edit Task';
-      titleInput.value = task.title;
-      descInput.value = task.description || '';
-      editingId = task.id;
-    } else {
-      modalTitle.textContent = 'Create New Task';
-      taskForm.reset();
-      editingId = null;
-    }
-    titleInput.focus();
-  }
-
-  function closeModal() {
-    modalBg.classList.remove('active');
-    taskForm.reset();
+function closeModal() {
+    $("modalBg").classList.remove("active");
+    $("taskForm").reset();
     editingId = null;
-  }
+}
 
-  // --- 4. Event Listeners ---
+// Modal buttons
+$("addBtn").addEventListener("click", () => openModal());
+$("closeBtn").addEventListener("click", closeModal);
+$("cancelBtn").addEventListener("click", closeModal);
+$("modalBg").addEventListener("click", (e) => {
+    if (e.target === $("modalBg")) closeModal();
+});
 
-  addBtn.addEventListener('click', () => openModal(false));
-  closeBtn.addEventListener('click', closeModal);
-  cancelBtn.addEventListener('click', closeModal);
-  modalBg.addEventListener('click', (e) => {
-    if (e.target === modalBg) closeModal();
-  });
-
-  taskForm.addEventListener('submit', (e) => {
+// --- 4. ADD / EDIT TASK ---
+$("taskForm").addEventListener("submit", async e => {
     e.preventDefault();
-    const title = titleInput.value.trim();
-    const description = descInput.value.trim();
 
-    if (!title) return;
+    const title = $("title").value.trim();
+    const description = $("description").value.trim();
 
-    if (editingId) {
-      const taskIndex = tasks.findIndex(t => t.id === editingId);
-      if (taskIndex > -1) {
-        tasks[taskIndex].title = title;
-        tasks[taskIndex].description = description;
-      }
-    } else {
-      tasks.push({
-        id: Date.now(),
+    if (!title) {
+        alert("Please enter a task title.");
+        return;
+    }
+
+    const existingTask = editingId !== null ? tasks.find(t => t.id === editingId) : null;
+
+    const taskData = {
         title: title,
         description: description,
-        status: 'pending'
-      });
+        status: existingTask ? existingTask.status : "Pending" // Keep original status case
+    };
+
+    try {
+        let response;
+        if (editingId !== null) {
+            // EDIT TASK
+            response = await fetch(`${API_URL}/${editingId}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(taskData)
+            });
+        } else {
+            // ADD TASK
+            response = await fetch(API_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(taskData)
+            });
+        }
+
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Task operation failed");
+
+        closeModal();
+        await loadTasks(); // Reload fresh data from database
+
+    } catch (error) {
+        console.error(error);
+        alert(error.message);
+    }
+});
+
+// --- 5. CHANGE STATUS (Complete / Undo) ---
+async function changeStatus(id) {
+    const task = tasks.find(t => t.id === id);
+    if (!task) return;
+
+    const newStatus = task.status.toLowerCase() === "pending" ? "Completed" : "Pending";
+
+    try {
+        const response = await fetch(`${API_URL}/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                title: task.title,
+                description: task.description || "",
+                status: newStatus
+            })
+        });
+
+        if (!response.ok) {
+            const result = await response.json();
+            throw new Error(result.error || "Status update failed");
+        }
+
+        await loadTasks();
+
+    } catch (error) {
+        console.error(error);
+        alert(error.message);
+    }
+}
+
+// --- 6. DELETE TASK ---
+async function deleteTask(id) {
+    if (!confirm("Are you sure you want to delete this task?")) return;
+
+    try {
+        const response = await fetch(`${API_URL}/${id}`, {
+            method: "DELETE"
+        });
+
+        if (!response.ok) {
+            const result = await response.json();
+            throw new Error(result.error || "Delete failed");
+        }
+
+        await loadTasks();
+
+    } catch (error) {
+        console.error(error);
+        alert(error.message);
+    }
+}
+
+// --- 7. RENDER UI ---
+function render() {
+    const search = $("search").value.toLowerCase();
+
+    const filtered = tasks.filter(task => {
+        const matchesFilter = currentFilter === "all" || task.status.toLowerCase() === currentFilter;
+        const matchesSearch = task.title.toLowerCase().includes(search) ||
+                              (task.description || "").toLowerCase().includes(search);
+        return matchesFilter && matchesSearch;
+    });
+
+    // Dashboard counts
+    $("total").textContent = tasks.length;
+    $("pending").textContent = tasks.filter(t => t.status.toLowerCase() === "pending").length;
+    $("completed").textContent = tasks.filter(t => t.status.toLowerCase() === "completed").length;
+
+    $("listTitle").textContent = currentFilter === "all" ? "Recent Tasks" : currentFilter + " Tasks";
+
+    $("taskList").innerHTML = "";
+
+    // Dynamic Empty State
+    const emptyState = $("emptyState");
+    if (filtered.length === 0) {
+        if (emptyState) emptyState.style.display = "flex";
+    } else {
+        if (emptyState) emptyState.style.display = "none";
+
+        filtered.forEach(task => {
+            const card = document.createElement("article");
+            card.className = "task " + (task.status.toLowerCase() === "completed" ? "completed" : "");
+            
+            // Format date safely
+            let dateDisplay = "Date unavailable";
+            if (task.createdAt) {
+                const d = new Date(task.createdAt);
+                if (!isNaN(d)) {
+                    dateDisplay = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                }
+            }
+
+            // Generate our Premium UI Card HTML
+            card.innerHTML = `
+                <div class="task-content">
+                    <h3>${task.title}</h3>
+                    <p>${task.description || 'No description provided.'}</p>
+                    <div class="created">📅 Created: ${dateDisplay}</div>
+                </div>
+                <div class="task-right">
+                    <span class="status ${task.status.toLowerCase()}">${task.status.toUpperCase()}</span>
+                    <div class="actions">
+                        ${task.status.toLowerCase() === 'pending' 
+                            ? `<button class="done" data-action="toggle" data-id="${task.id}">✓ Done</button>` 
+                            : `<button class="edit" data-action="toggle" data-id="${task.id}">↺ Undo</button>`}
+                        <button class="edit" data-action="edit" data-id="${task.id}">✎ Edit</button>
+                        <button class="delete" data-action="delete" data-id="${task.id}">🗑 Delete</button>
+                    </div>
+                </div>
+            `;
+
+            $("taskList").appendChild(card);
+        });
     }
 
-    closeModal();
-    renderTasks();
-  });
+    // Update the Heatmap
+    renderHeatmap();
+}
 
-  // Event Delegation for Task Buttons
-  taskList.addEventListener('click', (e) => {
+// --- 8. EVENT DELEGATION FOR BUTTONS ---
+$("taskList").addEventListener("click", (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
 
     const action = btn.dataset.action;
-    const taskCard = btn.closest('.task');
-    const taskId = Number(taskCard.dataset.id);
-    const taskIndex = tasks.findIndex(t => t.id === taskId);
+    const taskId = Number(btn.dataset.id);
 
-    if (taskIndex === -1) return;
-
-    if (action === 'toggle') {
-      tasks[taskIndex].status = tasks[taskIndex].status === 'pending' ? 'completed' : 'pending';
-      renderTasks();
-    } 
-    else if (action === 'delete') {
-      if (confirm('Are you sure you want to delete this task?')) {
-        tasks.splice(taskIndex, 1);
-        renderTasks();
-      }
-    } 
+    if (action === 'toggle') changeStatus(taskId);
+    else if (action === 'delete') deleteTask(taskId);
     else if (action === 'edit') {
-      openModal(true, tasks[taskIndex]);
+        const task = tasks.find(t => t.id === taskId);
+        if (task) openModal(task);
     }
-  });
-
-  filterBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      filterBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      currentFilter = btn.dataset.filter;
-      renderTasks();
-    });
-  });
-
-  navBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      navBtns.forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      
-      currentFilter = btn.dataset.filter;
-      
-      filterBtns.forEach(b => {
-        if (b.dataset.filter === currentFilter) b.classList.add('active');
-        else b.classList.remove('active');
-      });
-
-      renderTasks();
-    });
-  });
-
-  searchInput.addEventListener('input', (e) => {
-    searchQuery = e.target.value;
-    renderTasks();
-  });
-
-  // Initial Render
-  renderTasks();
 });
+
+// --- 9. FILTERS & SEARCH ---
+document.querySelectorAll("[data-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+        currentFilter = btn.dataset.filter;
+        
+        // Update active class on all filter buttons
+        document.querySelectorAll("[data-filter]").forEach(b => {
+            b.classList.toggle("active", b.dataset.filter === currentFilter);
+        });
+
+        render();
+    });
+});
+
+$("search").addEventListener("input", render);
+
+// --- 10. INITIAL LOAD ---
+loadTasks();
